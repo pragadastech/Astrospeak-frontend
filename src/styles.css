@@ -1035,6 +1035,15 @@ fieldset.birth {
   min-width: 0;
 }
 
+.portal-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .portal-burger {
   display: none;
   align-items: center;

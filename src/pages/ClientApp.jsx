@@ -189,6 +189,8 @@ function Consult({ user, profiles, dash, reload }) {
   const [state, setState] = useState(user.billingState || 'Telangana')
   const [states, setStates] = useState([])
   const [quote, setQuote] = useState(null)
+  const [code, setCode] = useState('')
+  const [applied, setApplied] = useState('')
   const [questions, setQuestions] = useState([])
   const [answers, setAnswers] = useState({})
   const [msg, setMsg] = useState('')
@@ -198,8 +200,11 @@ function Consult({ user, profiles, dash, reload }) {
   useEffect(() => {
     if (!plan) return
     const billing = currency === 'USD' ? 'Outside India' : state
-    api(`/api/plans/${plan.code}/quote?billingState=${encodeURIComponent(billing)}&currency=${currency}`).then(setQuote).catch((e) => setErr(e.message))
-  }, [plan, currency, state])
+    const coupon = applied ? `&coupon=${encodeURIComponent(applied)}` : ''
+    api(`/api/plans/${plan.code}/quote?billingState=${encodeURIComponent(billing)}&currency=${currency}${coupon}`)
+      .then((q) => { setQuote(q); setErr('') })
+      .catch((e) => { setQuote(null); setErr(e.message) })
+  }, [plan, currency, state, applied])
 
   function toggle(id) { setIds((list) => list.includes(id) ? list.filter((x) => x !== id) : [...list, id]) }
 
@@ -210,6 +215,7 @@ function Consult({ user, profiles, dash, reload }) {
       await api('/api/my/consultations', { method: 'POST', body: {
         planCode: plan.code, preferredDate: when.date, preferredTime: to24(when.hour, when.minute, when.ap),
         topic, profileIds: ids, currency, billingState: currency === 'USD' ? 'Outside India' : state,
+        coupon: applied,
         answers: questions.map((q) => ({ question: q.prompt, answer: (answers[q.id] || '').trim() })),
       } })
       setMsg('Request received. A confirmation email and WhatsApp message are queued. No money is taken until payments are connected. The meeting link arrives after the admin confirms the session.')
@@ -249,6 +255,13 @@ function Consult({ user, profiles, dash, reload }) {
               </label>
             )}
             <label className="span-2">What do you want to cover?<input value={topic} onChange={(e) => setTopic(e.target.value)} /></label>
+            <label className="span-2">Coupon code
+              <span className="row">
+                <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="WELCOME10" autoComplete="off" style={{ flex: 1, minWidth: 140 }} />
+                <button className="btn sm" type="button" onClick={() => setApplied(code.trim())}>Apply</button>
+                {applied && <button className="btn ghost sm" type="button" onClick={() => { setCode(''); setApplied('') }}>Remove</button>}
+              </span>
+            </label>
           </div>
           {questions.length > 0 && (
             <>
@@ -260,7 +273,14 @@ function Consult({ user, profiles, dash, reload }) {
               ))}
             </>
           )}
-          {quote && <p className="info">{quote.note} Total {quote.currency === 'USD' ? usd(quote.total) : inr(quote.total)}.</p>}
+          {quote && (
+            <p className="info">
+              {quote.note}{' '}
+              {quote.coupon
+                ? <>List price {quote.currency === 'USD' ? usd(quote.originalTotal) : inr(quote.originalTotal)}. {quote.coupon} takes {quote.discountLabel}. You pay {quote.currency === 'USD' ? usd(quote.total) : inr(quote.total)}.</>
+                : <>Total {quote.currency === 'USD' ? usd(quote.total) : inr(quote.total)}.</>}
+            </p>
+          )}
           {err && <p className="err">{err}</p>}
           {msg && <p className="ok">{msg}</p>}
           <button className="btn" type="submit">Request this session</button>

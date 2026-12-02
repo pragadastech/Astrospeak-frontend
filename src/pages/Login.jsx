@@ -41,7 +41,7 @@ export default function Login() {
               'Sign in'
             )}
           </button>
-          <p className="foot">New here? <Link to="/#start">Get your Vedic guidance</Link></p>
+          <p className="foot">New here? <Link to="/register">Create an account</Link></p>
         </form>
       </div>
     </div>

@@ -237,6 +237,7 @@ export default function Nav({ user }) {
               ) : (
                 <li><NavLink to="/login">Sign in</NavLink></li>
               )}
+              {!user && <li><NavLink to="/register">Sign up</NavLink></li>}
               {!user && <li><a href="/#start">Get guidance</a></li>}
             </ul>
           </div>
@@ -364,6 +365,13 @@ export default function Nav({ user }) {
                   </NavLink>
                 )}
               </li>
+              {!user && (
+                <li>
+                  <NavLink to="/register" className="mobile-nav-item">
+                    <span>Sign up</span>
+                  </NavLink>
+                </li>
+              )}
               {!user && (
                 <li>
                   <a href="/#start" className="mobile-nav-item highlight">

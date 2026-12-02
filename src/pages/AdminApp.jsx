@@ -129,6 +129,7 @@ export default function AdminApp() {
     ['notes', 'Notifications'],
     ['settings', 'Settings']
   ]
+  if (me.role === 'ADMIN') tabs.push(['broadcast', 'Send'])
 
   async function handleLogout() {
     setLoggingOut(true)
@@ -172,6 +173,7 @@ export default function AdminApp() {
           <div className="portal-brand-wrap">
             <Brand to="/admin" />
           </div>
+          <h1 className="portal-title">{currentTabName}</h1>
         </div>
 
         <div className="portal-head-right">
@@ -244,6 +246,7 @@ export default function AdminApp() {
           {tab === 'plans' && me.role !== 'ADMIN' && <p>Only the administrator can add plans.</p>}
           {tab === 'reports' && <Reports me={me} />}
           {tab === 'notes' && <Notes />}
+          {tab === 'broadcast' && me.role === 'ADMIN' && <Broadcast />}
           {tab === 'settings' && me.role === 'ADMIN' && <Settings />}
           {tab === 'settings' && me.role !== 'ADMIN' && <p>Only the administrator can change prices and the business state.</p>}
         </div>
@@ -1711,6 +1714,35 @@ function Reports({ me }) {
   )
 }
 
+function Broadcast() {
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function send(e) {
+    e.preventDefault()
+    setErr(''); setMsg(''); setBusy(true)
+    try {
+      const result = await api('/api/admin/broadcast', { method: 'POST', body: new FormData(e.target) })
+      setMsg(`Sent to ${result.sent} of ${result.customers} customers${result.failed ? `. ${result.failed} could not be sent` : ''}.`)
+      e.target.reset()
+    } catch (ex) { setErr(ex.message) }
+    finally { setBusy(false) }
+  }
+  return (
+    <section>
+      <p>Send a poster or any file to every customer by Gmail. Each person gets their own email with the file attached.</p>
+      <form onSubmit={send}>
+        {err && <p className="err">{err}</p>}
+        {msg && <p className="ok">{msg}</p>}
+        <label>Subject<input name="subject" required maxLength={200} defaultValue="A note from AstroGreet" /></label>
+        <label>Message<textarea name="message" rows={4} placeholder="A short note to go with the file" /></label>
+        <label>Poster or file<input name="file" type="file" required /></label>
+        <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send to all customers'}</button>
+      </form>
+    </section>
+  )
+}
+
 function Notes() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
@@ -1949,7 +1981,79 @@ function Plans() {
           </form>
         ))}
       </div>
+      <Coupons />
     </section>
+  )
+}
+
+function Coupons() {
+  const [rows, setRows] = useState([])
+  const [kind, setKind] = useState('PERCENT')
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  function load() { api('/api/admin/coupons').then(setRows).catch((e) => setErr(e.message)) }
+  useEffect(load, [])
+  async function add(e) {
+    e.preventDefault()
+    setErr(''); setMsg('')
+    const form = new FormData(e.target)
+    try {
+      await api('/api/admin/coupons', { method: 'POST', body: {
+        code: form.get('code'),
+        kind,
+        percent: Number(form.get('percent') || 0),
+        amountInr: Number(form.get('inr') || 0),
+        amountUsd: Number(form.get('usd') || 0),
+        expiresOn: form.get('expires') || '',
+      } })
+      setMsg('Coupon added. Customers can use it when they book a plan.')
+      e.target.reset()
+      setKind('PERCENT')
+      load()
+    } catch (ex) { setErr(ex.message) }
+  }
+  async function toggle(c) {
+    setErr(''); setMsg('')
+    try {
+      await api('/api/admin/coupons/' + c.id, { method: 'PUT', body: { active: !c.active } })
+      setMsg(c.active ? c.code + ' is turned off.' : c.code + ' is turned on.')
+      load()
+    } catch (ex) { setErr(ex.message) }
+  }
+  return (
+    <div style={{ marginTop: 28 }}>
+      <h2>Coupons</h2>
+      <p className="muted">A coupon lowers every plan price before GST. Customers enter the code when they book.</p>
+      {msg && <p className="ok">{msg}</p>}
+      {err && <p className="err">{err}</p>}
+      <form onSubmit={add} className="card">
+        <h3>New coupon</h3>
+        <div className="grid-2">
+          <label>Code<input name="code" required minLength={3} maxLength={20} placeholder="WELCOME10" autoComplete="off" /></label>
+          <label>Discount
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="PERCENT">Percent off</option>
+              <option value="AMOUNT">Fixed amount off</option>
+            </select>
+          </label>
+          {kind === 'PERCENT'
+            ? <label>Percent<input name="percent" type="number" min="1" max="100" required defaultValue={10} /></label>
+            : <>
+                <label>Rupees off<input name="inr" type="number" min="0" defaultValue={0} /></label>
+                <label>Dollars off<input name="usd" type="number" min="0" defaultValue={0} /></label>
+              </>}
+          <label>Expires on, optional<input name="expires" type="date" /></label>
+        </div>
+        <button className="btn" type="submit">Add coupon</button>
+      </form>
+      {rows.map((c) => (
+        <div key={c.id} className="card" style={{ marginTop: 14 }}>
+          <h3>{c.code}{!c.active && ' · off'}</h3>
+          <p>{c.kind === 'PERCENT' ? `${c.percent}% off every plan` : `₹${c.amountInr} off India prices, $${c.amountUsd} off US prices`}{c.expiresOn ? ` · until ${c.expiresOn}` : ' · no expiry'}</p>
+          <button className="btn ghost sm" type="button" onClick={() => toggle(c)}>{c.active ? 'Turn off' : 'Turn on'}</button>
+        </div>
+      ))}
+    </div>
   )
 }
 
